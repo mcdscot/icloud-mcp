@@ -465,9 +465,13 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "caldav" },
+    { name = "icalendar" },
     { name = "keyring" },
+    { name = "lxml" },
     { name = "mcp", extra = ["cli"] },
+    { name = "recurring-ical-events" },
     { name = "starlette" },
+    { name = "truststore" },
     { name = "uvicorn" },
 ]
 
@@ -479,9 +483,13 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "caldav", specifier = ">=3.7.0" },
+    { name = "icalendar", specifier = ">=7.3.2" },
     { name = "keyring", specifier = ">=25.7.0" },
+    { name = "lxml", specifier = ">=6.2.0" },
     { name = "mcp", extras = ["cli"], specifier = ">=2.3.0" },
+    { name = "recurring-ical-events", specifier = ">=3.8.2" },
     { name = "starlette", specifier = ">=1.10.0" },
+    { name = "truststore", specifier = ">=0.10.5" },
     { name = "uvicorn", specifier = ">=0.55.0" },
 ]
 
