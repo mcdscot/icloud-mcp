@@ -1,0 +1,33 @@
+# Copy to fly.toml (which is git-ignored) and fill in your own values:
+#   cp fly.example.toml fly.toml
+app = "your-app-name"        # must be unique across all of Fly.io
+primary_region = "iad"       # nearest region to you: `fly platform regions`
+
+[build]
+
+[env]
+  PORT = "8080"
+  # IANA time zone used for times given without an offset, e.g. "America/New_York".
+  # Fly machines run in UTC, so set this to your own zone.
+  ICLOUD_TIMEZONE = "UTC"
+  # Sending is off for the internet-facing server (see "Security" in the README).
+  # Set to "true" to expose icloud_send_message.
+  ICLOUD_ALLOW_SEND = "false"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"   # stop when idle; first request after that takes a few seconds
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

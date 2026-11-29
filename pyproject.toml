@@ -1,0 +1,34 @@
+[project]
+name = "icloud-mcp"
+version = "0.1.0"
+description = "MCP server for iCloud Mail and Calendar"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["mcp", "icloud", "caldav", "imap", "model-context-protocol"]
+authors = [
+    { name = "Billy McDiarmid", email = "billy.mcdiarmid@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "caldav>=3.7.0",
+    "keyring>=25.7.0",
+    "mcp[cli]>=2.3.0",
+    "starlette>=1.10.0",
+    "uvicorn>=0.55.0",
+]
+
+[project.urls]
+Repository = "https://github.com/mcdscot/icloud-mcp"
+
+[project.scripts]
+icloud-mcp = "icloud_mcp:main"
+
+[build-system]
+requires = ["uv_build>=0.9.5,<0.10.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
