@@ -22,6 +22,11 @@ no two-factor handling. Run it locally over stdio, or host it as a remote server
 - iCloud does not file mail sent over SMTP, so `icloud_send_message` saves a copy to `Sent Messages` itself.
 - iCloud rejects CalDAV UID queries, so events are addressed by their CalDAV URL (`event_id`).
 - Editing or deleting a recurring event affects the whole series.
+- **Subscribed calendars** (webcal feeds such as sports fixtures or app schedules) are included, read-only.
+  iCloud stores only a link to each feed, so the server downloads it itself and caches it for 15 minutes.
+  Feed URLs often contain private tokens, so tools only ever return the publisher's host name.
+- Legacy CalDAV Reminders lists (shown in iCloud with ⚠️) are hidden; current Reminders are not available
+  over CalDAV.
 
 ## Requirements
 
