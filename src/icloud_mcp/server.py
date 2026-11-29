@@ -155,7 +155,8 @@ def icloud_set_flags(
 @server.tool(name="icloud_list_calendars", annotations=READ)
 @_errors
 def icloud_list_calendars() -> list[dict[str, Any]]:
-    """List the user's iCloud calendars that hold events."""
+    """List the user's iCloud calendars: their own and shared ones (kind 'calendar'), plus calendars they
+    subscribe to such as sports fixtures or app feeds (kind 'subscribed', read-only)."""
     return cal.list_calendars()
 
 
@@ -167,18 +168,20 @@ def icloud_list_events(
     calendar: Annotated[str | None, Field(description="Calendar name or calendar_id. Omit for all calendars.")] = None,
     query: Annotated[str | None, Field(description="Only events whose summary, location or description contain this text.")] = None,
     limit: Annotated[int, Field(ge=1, le=500)] = 100,
+    include_subscribed: Annotated[bool, Field(description="Include subscribed (read-only) calendars when no calendar is given.")] = True,
 ) -> dict[str, Any]:
     """List events in a time range across calendars, recurring events expanded into occurrences, sorted by start.
 
-    All-day events report `end` as the last day inclusive.
+    Includes subscribed calendars (marked read_only). All-day events report `end` as the last day inclusive.
+    If a subscribed feed cannot be fetched, its error is listed under `warnings` and the rest still return.
     """
-    return cal.list_events(start, end, calendar, query, limit)
+    return cal.list_events(start, end, calendar, query, limit, include_subscribed)
 
 
 @server.tool(name="icloud_create_event", annotations=WRITE)
 @_errors
 def icloud_create_event(
-    calendar: Annotated[str, Field(description="Calendar name or calendar_id.")],
+    calendar: Annotated[str, Field(description="Calendar name or calendar_id (not a subscribed calendar).")],
     summary: Annotated[str, Field(description="Event title.")],
     start: Annotated[str, Field(description="ISO 8601 start; a date (YYYY-MM-DD) when all_day.")],
     end: Annotated[str | None, Field(description="ISO 8601 end. Default: 1 hour after start; for all_day, the last day (inclusive), default same day.")] = None,
