@@ -109,3 +109,59 @@ def test_cannot_create_in_subscribed_calendar(monkeypatch):
     monkeypatch.setattr(cal, "_collections", lambda: cal.parse_collections(PROPFIND, BASE))
     with pytest.raises(cal.CalendarError, match="read-only"):
         cal.create_event("Rugby Fixtures", "x", "2026-12-01T10:00")
+
+
+def test_feed_url_rejects_non_http_and_private_ips():
+    with pytest.raises(cal.CalendarError, match="unsupported feed URL scheme"):
+        cal._validate_feed_url("file:///etc/passwd")
+    with pytest.raises(cal.CalendarError, match="non-public address"):
+        cal._validate_feed_url("http://127.0.0.1/internal.ics")
+    with pytest.raises(cal.CalendarError, match="non-public address"):
+        cal._validate_feed_url("http://169.254.169.254/latest/meta-data/")
+    with pytest.raises(cal.CalendarError, match="non-public address"):
+        cal._validate_feed_url("http://[fdaa::1]/fly-internal.ics")
+
+
+def test_http_middleware_blocks_cross_origin_and_sets_security_headers():
+    import asyncio
+    from icloud_mcp.http import ApiKeyMiddleware
+
+    test_key = "icmcp_" + "b" * 40
+    recorded: list[dict] = []
+
+    async def dummy_app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"{}"})
+
+    async def capture(msg):
+        recorded.append(msg)
+
+    mw = ApiKeyMiddleware(dummy_app, test_key)
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/mcp",
+        "raw_path": b"/mcp",
+        "headers": [
+            (b"host", b"icloud.example.com"),
+            (b"origin", b"https://evil.example.com"),
+            (b"authorization", f"Bearer {test_key}".encode()),
+        ],
+    }
+    asyncio.run(mw(scope, lambda: None, capture))
+    assert recorded[0]["status"] == 403
+    hdrs = dict(recorded[0]["headers"])
+    assert hdrs[b"x-content-type-options"] == b"nosniff"
+    assert hdrs[b"cache-control"] == b"no-store"
+
+    recorded.clear()
+    scope["headers"] = [
+        (b"host", b"icloud.example.com"),
+        (b"authorization", f"Bearer {test_key}".encode()),
+    ]
+    asyncio.run(mw(scope, lambda: None, capture))
+    assert recorded[0]["status"] == 200
+    hdrs = dict(recorded[0]["headers"])
+    assert hdrs[b"x-content-type-options"] == b"nosniff"
+    assert hdrs[b"cache-control"] == b"no-store"
+    assert hdrs[b"referrer-policy"] == b"no-referrer"

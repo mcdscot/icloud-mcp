@@ -11,7 +11,9 @@ tokens, so they are never returned to callers; only the publisher's host is.
 
 from __future__ import annotations
 
+import ipaddress
 import os
+import socket
 import ssl
 import threading
 import time
@@ -142,6 +144,9 @@ def _get_principal() -> caldav.Principal:
         return _principal
 
 
+_SAFE_XML_PARSER = etree.XMLParser(resolve_entities=False, no_network=True)
+
+
 def parse_collections(xml: bytes, base_url: str) -> list[CalendarInfo]:
     """Turn a depth-1 PROPFIND of the calendar home into calendars and subscriptions.
 
@@ -149,7 +154,7 @@ def parse_collections(xml: bytes, base_url: str) -> list[CalendarInfo]:
     legacy CalDAV Reminders lists iCloud marks with ⚠️), inbox/outbox and the like.
     """
     out: list[CalendarInfo] = []
-    for resp in etree.fromstring(xml).findall("d:response", _NS):
+    for resp in etree.fromstring(xml, parser=_SAFE_XML_PARSER).findall("d:response", _NS):
         href = resp.findtext("d:href", namespaces=_NS) or ""
         props = [
             ps.find("d:prop", _NS)
@@ -238,12 +243,42 @@ def _ssl_context(legacy: bool) -> ssl.SSLContext:
     return ctx
 
 
+def _validate_feed_url(url: str) -> str:
+    """Ensure a subscribed calendar URL uses http(s) and resolves only to public IPs."""
+    parsed = urlsplit(url)
+    if parsed.scheme.lower() not in ("http", "https"):
+        raise CalendarError(f"unsupported feed URL scheme: {parsed.scheme or 'none'}")
+    host = parsed.hostname
+    if not host:
+        raise CalendarError("feed URL has no hostname")
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme.lower() == "https" else 80), type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise CalendarError(f"could not resolve feed host ({type(exc).__name__})") from exc
+    for _, _, _, _, sockaddr in infos:
+        ip = ipaddress.ip_address(sockaddr[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            raise CalendarError("feed URL resolves to a disallowed non-public address")
+    return url
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: urllib.request.Request, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> urllib.request.Request | None:
+        _validate_feed_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _download(url: str) -> bytes:
+    _validate_feed_url(url)
     request = urllib.request.Request(url, headers={"User-Agent": "icloud-mcp (+https://github.com/mcdscot/icloud-mcp)"})
     last_error: Exception | None = None
     for legacy in (False, True):
+        opener = urllib.request.build_opener(
+            _SafeRedirectHandler(),
+            urllib.request.HTTPSHandler(context=_ssl_context(legacy)),
+        )
         try:
-            with urllib.request.urlopen(request, timeout=20, context=_ssl_context(legacy)) as resp:
+            with opener.open(request, timeout=20) as resp:
                 data = resp.read(_FEED_MAX_BYTES + 1)
             if len(data) > _FEED_MAX_BYTES:
                 raise CalendarError("feed is larger than 10 MB")
